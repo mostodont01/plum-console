@@ -2,8 +2,14 @@
 <resources>
     <string name="app_name">Console</string>
     <style name="Plum" parent="android:Theme.Material.NoActionBar">
-        <item name="android:colorAccent">#E95420</item>
+        <item name="android:colorAccent">#3584E4</item>
         <item name="android:statusBarColor">#1E1E1E</item>
         <item name="android:navigationBarColor">#1E1E1E</item>
+    </style>
+    <!-- See-through, so the home screen shows while the console slides over it. -->
+    <style name="Slide" parent="Plum">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@null</item>
     </style>
 </resources>

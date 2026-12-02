@@ -29,9 +29,9 @@ class SettingsActivity : Activity() {
             choose("Special key", all.map { it.label }) { change(Store.keys(this) + Keys.special(all[it])) }
         })
         page.addView(button("Add your own key") { edit(null) })
-        page.addView(button("Keys per row") {
+        page.addView(button("Most keys per row") {
             val sizes = (4..9).toList()
-            choose("Keys per row", sizes.map(Int::toString)) {
+            choose("Most keys per row", sizes.map(Int::toString)) {
                 Store.prefs(this).edit().putInt("perRow", sizes[it]).apply()
                 showKeys()
             }
@@ -73,7 +73,7 @@ class SettingsActivity : Activity() {
     }
 
     private fun heading(text: String) = label(text, 20f).apply {
-        setTextColor(ORANGE)
+        setTextColor(BLUE)
         setPadding(0, dp(18), 0, dp(8))
     }
 
@@ -93,8 +93,8 @@ class SettingsActivity : Activity() {
     private fun showKeys() {
         keyList.removeAllViews()
         val keys = Store.keys(this)
-        keyList.addView(KeyBoardView(this, keys, Store.keysPerRow(this), ::keyMenu) { Store.saveKeys(this, it) })
-        keyList.addView(label("Drag a key to move it. Tap it to change or remove it.", 12f).apply {
+        keyList.addView(KeyBoardView(this, keys, Store.keysPerRow(this), ::keyMenu) { if (it.size == keys.size) { Store.saveKeys(this, it); showKeys() } else change(it) })
+        keyList.addView(label("Drag a key to move it, or down to remove it. Tap it for the same choices.", 12f).apply {
             alpha = 0.6f
             setPadding(0, dp(6), 0, 0)
         })

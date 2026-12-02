@@ -9,7 +9,7 @@ import android.text.InputType
 import android.widget.EditText
 import android.widget.TextView
 
-const val ORANGE = 0xFFE95420.toInt()
+const val BLUE = 0xFF3584E4.toInt()
 const val BLACK = 0xFF000000.toInt()
 const val BAR = 0xFF121212.toInt()
 const val CHIP = 0xFF2A2A2A.toInt()

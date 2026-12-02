@@ -31,6 +31,8 @@ import kotlin.concurrent.thread
 import kotlin.math.abs
 
 class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
+    private lateinit var page: FrameLayout
+    private var stayPut = false
     private lateinit var terminal: TerminalView
     private lateinit var title: TextView
     private lateinit var subtitle: TextView
@@ -54,13 +56,33 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         main = buildMain()
         overview = buildOverview()
         overview.visibility = View.GONE
-        setContentView(FrameLayout(this).apply {
+        page = FrameLayout(this).apply {
             addView(main)
             addView(overview)
-        })
+        }
+        // Starts off screen to the right; onStart slides it in.
+        page.translationX = resources.displayMetrics.widthPixels.toFloat()
+        setContentView(page)
         tabs = Store.tabs(this)
         current = Store.prefs(this).getInt("current", -1)
         if (tabs.isEmpty()) newTab(Target.PHONE) else select(tab?.id ?: tabs.first().id)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        stayPut = false
+        if (page.translationX != 0f) slideTo(0f)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Ready to slide in again next time; not after a visit to our own settings.
+        if (!stayPut) page.translationX = resources.displayMetrics.widthPixels.toFloat()
+    }
+
+    private fun slideTo(x: Float, then: () -> Unit = {}) {
+        page.animate().translationX(x).setDuration(220).setInterpolator(DecelerateInterpolator())
+            .withEndAction(then).start()
     }
 
     override fun onResume() {
@@ -108,7 +130,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
                 setOnClickListener { showOverview() }
                 contentDescription = "Tabs"
             }, LinearLayout.LayoutParams(dp(48), dp(44)))
-            addView(barButton("⋮", 20f) { startActivity(Intent(context, SettingsActivity::class.java)) })
+            addView(barButton("⋮", 20f) { openSettings() })
         })
         terminal = TerminalView(context, null).apply {
             setTerminalViewClient(this@MainActivity)
@@ -127,6 +149,11 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         addView(keyRows)
     }
 
+    private fun openSettings() {
+        stayPut = true
+        startActivity(Intent(this, SettingsActivity::class.java))
+    }
+
     // ---- tabs and sessions ----
 
     private fun titleOf(tab: Tab) =
@@ -142,7 +169,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     private fun newTab(target: Target) {
         if (Store.server(this, target) == null) {
             AlertDialog.Builder(this).setMessage("Fill in the laptop's address and user in Settings first.")
-                .setPositiveButton("Settings") { _, _ -> startActivity(Intent(this, SettingsActivity::class.java)) }
+                .setPositiveButton("Settings") { _, _ -> openSettings() }
                 .setNegativeButton("Cancel", null).show()
             return
         }
@@ -233,7 +260,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         addView(LinearLayout(context).apply {
             for (target in Target.values()) {
                 addView(barButton("＋ ${target.label}", 15f) { newTab(target) }.apply {
-                    background = rounded(if (target == Target.PHONE) ORANGE else CHIP)
+                    background = rounded(if (target == Target.PHONE) BLUE else CHIP)
                 }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(4), dp(8), dp(4), 0) })
             }
         })
@@ -253,7 +280,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     private fun card(tab: Tab): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(CHIP).apply { if (tab.id == this@MainActivity.current) setStroke(dp(2), ORANGE) }
+            background = rounded(CHIP).apply { if (tab.id == this@MainActivity.current) setStroke(dp(2), BLUE) }
             setPadding(dp(3), dp(3), dp(3), dp(3))
         }
         card.addView(LinearLayout(this).apply {
@@ -336,58 +363,68 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         if (overview.visibility == View.VISIBLE) hideOverview() else goHome()
     }
 
+    /** Slides out to the right, then hands over to the home screen. */
     private fun goHome() {
         hideKeyboard()
-        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        slideTo(page.width.toFloat()) {
+            moveTaskToBack(true)
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
     }
 
-    // Swiping right across the terminal goes home, the way back from swiping left on the home screen.
+    // Swiping right across the terminal drags the console off to the right.
     private var downX = 0f
     private var downY = 0f
-    private var mayGoHome = false
+    private var mayLeave = false
+    private var leaving = false
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 downX = event.rawX
                 downY = event.rawY
+                leaving = false
                 val area = Rect().also { terminal.getGlobalVisibleRect(it) }
-                mayGoHome = overview.visibility != View.VISIBLE && !terminal.isSelectingText &&
-                    area.contains(event.x.toInt(), event.y.toInt())
+                mayLeave = overview.visibility != View.VISIBLE && !terminal.isSelectingText &&
+                    area.contains(event.rawX.toInt(), event.rawY.toInt())
             }
-            MotionEvent.ACTION_POINTER_DOWN -> mayGoHome = false
+            MotionEvent.ACTION_POINTER_DOWN -> mayLeave = false
             MotionEvent.ACTION_MOVE -> {
                 val dx = event.rawX - downX
-                if (mayGoHome && dx > dp(100) && dx > 2 * abs(event.rawY - downY)) {
-                    mayGoHome = false
+                if (mayLeave && !leaving && dx > dp(30) && dx > 2 * abs(event.rawY - downY)) {
+                    leaving = true
                     val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
                     super.dispatchTouchEvent(cancel)
                     cancel.recycle()
-                    goHome()
-                    return true
                 }
+                if (leaving) page.translationX = (dx - dp(30)).coerceAtLeast(0f)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (leaving) {
+                leaving = false
+                if (event.actionMasked == MotionEvent.ACTION_UP && page.translationX > page.width / 4) goHome() else slideTo(0f)
+                return true
             }
         }
-        return super.dispatchTouchEvent(event)
+        return leaving || super.dispatchTouchEvent(event)
     }
 
     // ---- extra keys ----
 
     private fun showKeys() {
         keyRows.removeAllViews()
-        val perRow = Store.keysPerRow(this)
-        Store.keys(this).chunked(perRow).forEach { keys ->
+        val keys = Store.keys(this)
+        var next = 0
+        for (size in Keys.rows(keys.size, Store.keysPerRow(this))) {
             val row = LinearLayout(this)
-            for (i in 0 until perRow) {
-                val key = keys.getOrNull(i)
-                val armed = (key?.special == Special.CTRL && ctrl) || (key?.special == Special.ALT && alt)
-                val button = label(key?.label ?: "", 13f).apply {
+            repeat(size) {
+                val key = keys[next++]
+                val armed = (key.special == Special.CTRL && ctrl) || (key.special == Special.ALT && alt)
+                val button = label(key.label, 13f).apply {
                     gravity = Gravity.CENTER
                     isSingleLine = true
-                    if (key != null) {
-                        background = rounded(if (armed) ORANGE else CHIP, 7)
-                        setOnClickListener { press(key) }
-                    }
+                    background = rounded(if (armed) BLUE else CHIP, 7)
+                    setOnClickListener { press(key) }
                 }
                 row.addView(button, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
             }

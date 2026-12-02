@@ -17,9 +17,17 @@ class LogicTest {
     @Test fun aDraggedKeyMovesToTheSlotUnderIt() {
         assertEquals(listOf(2, 3, 1), Keys.move(listOf(1, 2, 3), 0, 2))
         assertEquals(listOf(3, 1, 2), Keys.move(listOf(1, 2, 3), 2, 0))
-        assertEquals(9, Keys.slot(15f, 55f, 10f, 40f, 8, 15))
-        assertEquals(0, Keys.slot(-5f, -5f, 10f, 40f, 8, 15))
-        assertEquals(14, Keys.slot(999f, 999f, 10f, 40f, 8, 15))
+        val rows = listOf(8, 7)
+        assertEquals(9, Keys.slot(15f, 55f, 70f, 40f, rows))
+        assertEquals(0, Keys.slot(-5f, -5f, 70f, 40f, rows))
+        assertEquals(14, Keys.slot(999f, 999f, 70f, 40f, rows))
+    }
+
+    @Test fun keysFillAsFewEvenRowsAsPossible() {
+        assertEquals(listOf(7, 7), Keys.rows(14, 8))
+        assertEquals(listOf(7, 7, 6), Keys.rows(20, 8))
+        assertEquals(listOf(5), Keys.rows(5, 8))
+        assertEquals(emptyList<Int>(), Keys.rows(0, 8))
     }
 
     @Test fun tildeIsAddedOnlyWhenMissing() {

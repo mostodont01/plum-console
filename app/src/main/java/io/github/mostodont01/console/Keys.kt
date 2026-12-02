@@ -16,7 +16,7 @@ object Keys {
         special(Special.ESC), special(Special.TAB), special(Special.CTRL), special(Special.LEFT),
         special(Special.DOWN), special(Special.UP), special(Special.RIGHT),
         special(Special.ALT), special(Special.CTRL_C), text("~", "~"), text("/", "/"), text("-", "-"), text("|", "|"),
-        text("claude", "claude", enter = true), special(Special.PASTE),
+        text("claude", "claude", enter = true),
     )
 
     private fun clean(s: String) = s.replace('\t', ' ').replace('\n', ' ')
@@ -41,11 +41,18 @@ object Keys {
 
     fun withTilde(keys: List<Key>): List<Key> = if (keys.any { it.text == "~" }) keys else keys + text("~", "~")
 
+    /** How many keys go in each row: as few rows as possible, as even as possible. */
+    fun rows(count: Int, perRow: Int): List<Int> {
+        if (count == 0) return emptyList()
+        val rows = (count + perRow - 1) / perRow
+        return List(rows) { count / rows + if (it < count % rows) 1 else 0 }
+    }
+
     /** The grid position under a point, for dropping a dragged key. */
-    fun slot(x: Float, y: Float, cellWidth: Float, cellHeight: Float, perRow: Int, count: Int): Int {
-        val column = (x / cellWidth).toInt().coerceIn(0, perRow - 1)
-        val row = (y / cellHeight).toInt().coerceAtLeast(0)
-        return (row * perRow + column).coerceIn(0, count - 1)
+    fun slot(x: Float, y: Float, width: Float, cellHeight: Float, rows: List<Int>): Int {
+        val row = (y / cellHeight).toInt().coerceIn(0, rows.size - 1)
+        val column = (x / (width / rows[row])).toInt().coerceIn(0, rows[row] - 1)
+        return rows.take(row).sum() + column
     }
 
     fun <T> move(items: List<T>, from: Int, to: Int): List<T> {

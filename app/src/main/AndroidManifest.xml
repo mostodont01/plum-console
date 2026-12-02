@@ -4,6 +4,7 @@
     <application android:label="@string/app_name" android:icon="@drawable/icon"
         android:allowBackup="false" android:theme="@style/Plum">
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
+            android:theme="@style/Slide"
             android:configChanges="orientation|screenSize|screenLayout|keyboard|keyboardHidden|smallestScreenSize|uiMode"
             android:windowSoftInputMode="adjustResize|stateHidden">
             <intent-filter>

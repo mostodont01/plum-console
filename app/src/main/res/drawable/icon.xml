@@ -1,5 +1,5 @@
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
     <solid android:color="#333333" />
-    <stroke android:width="5dp" android:color="#E95420" />
+    <stroke android:width="5dp" android:color="#3584E4" />
     <size android:width="48dp" android:height="48dp" />
 </shape>

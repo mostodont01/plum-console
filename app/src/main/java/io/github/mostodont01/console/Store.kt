@@ -20,6 +20,12 @@ object Store {
             saveKeys(context, Keys.withTilde(Keys.load(saved)))
         }
         prefs.edit().putBoolean("tildeAdded", true).apply()
+        // Paste is in the text selection menu, so the key was dropped.
+        val now = prefs.getString("keys", null)
+        if (now != null && !prefs.getBoolean("pasteRemoved", false)) {
+            saveKeys(context, Keys.load(now).filter { it.special != Special.PASTE })
+        }
+        prefs.edit().putBoolean("pasteRemoved", true).apply()
         return Keys.load(prefs.getString("keys", null))
     }
 
