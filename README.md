@@ -1,0 +1,20 @@
+# plum-console
+
+An Android console in Ubuntu-like colours that works like a browser: a title bar, a tabs screen
+and a key row you set up in Settings.
+
+- Every tab is a tmux session on the phone (through Termux's SSH server) or on a laptop (SSH), so it
+  survives closing the app. Without tmux it is a plain shell.
+- Top bar: tap the name to rename; **Laptop** opens a laptop tab; the square shows all tabs; ⋮ is Settings.
+- Tabs screen: tap a card to switch, swipe it sideways or tap ✕ to close it.
+- Pinch to change the text size.
+
+## Setup
+1. Install [Termux](https://termux.dev), then in Console: ⋮ → *Copy setup command for the phone*, run it in Termux.
+2. For the laptop: fill in its address and user, copy the laptop command and run it there.
+
+The app makes its own SSH key and pins each server's key the first time it connects.
+After a phone restart, run `sshd` in Termux (or use Termux:Boot).
+
+The terminal itself is Termux's (Apache 2.0, see `terminal/NOTICE.md`). Font: Ubuntu, under the Ubuntu
+Font Licence. Not affiliated with Canonical. The rest is MIT. Built by GitHub Actions.

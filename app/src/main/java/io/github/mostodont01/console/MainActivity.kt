@@ -1,0 +1,500 @@
+package io.github.mostodont01.console
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.os.Bundle
+import android.text.TextUtils
+import android.util.Log
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewConfiguration
+import android.view.animation.DecelerateInterpolator
+import android.view.inputmethod.InputMethodManager
+import android.widget.*
+import com.termux.terminal.KeyHandler
+import com.termux.terminal.TerminalColors
+import com.termux.terminal.TerminalSession
+import com.termux.terminal.TerminalSessionClient
+import com.termux.terminal.TextStyle
+import com.termux.view.TerminalView
+import com.termux.view.TerminalViewClient
+import kotlin.concurrent.thread
+import kotlin.math.abs
+
+class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
+    private lateinit var terminal: TerminalView
+    private lateinit var title: TextView
+    private lateinit var subtitle: TextView
+    private lateinit var count: TextView
+    private lateinit var keyRows: LinearLayout
+    private lateinit var main: LinearLayout
+    private lateinit var overview: LinearLayout
+    private lateinit var grid: LinearLayout
+    private var tabs = listOf<Tab>()
+    private var current = -1
+    private var ctrl = false
+    private var alt = false
+    private var textSize = 0
+
+    private val tab get() = tabs.find { it.id == current }
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        TerminalColors.COLOR_SCHEME.mDefaultColors[TextStyle.COLOR_INDEX_BACKGROUND] = AUBERGINE
+        textSize = Store.prefs(this).getInt("textSize", dp(13))
+        main = buildMain()
+        overview = buildOverview()
+        overview.visibility = View.GONE
+        setContentView(FrameLayout(this).apply {
+            addView(main)
+            addView(overview)
+        })
+        tabs = Store.tabs(this)
+        current = Store.prefs(this).getInt("current", -1)
+        if (tabs.isEmpty()) newTab(Target.PHONE) else select(tab?.id ?: tabs.first().id)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        showKeys()
+        val session = Store.sessions[current]
+        // Android drops connections of apps in the background; tmux has kept the work.
+        if (session != null && !session.isRunning) reconnect() else terminal.onScreenUpdated()
+    }
+
+    private fun barButton(text: String, size: Float, action: () -> Unit) = label(text, size).apply {
+        gravity = Gravity.CENTER
+        minWidth = dp(44)
+        minHeight = dp(44)
+        setOnClickListener { action() }
+    }
+
+    private fun buildMain() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundColor(AUBERGINE)
+        addView(LinearLayout(context).apply {
+            setBackgroundColor(BAR)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(6), dp(6), dp(6))
+            val names = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setOnClickListener { rename() }
+            }
+            title = label("", 16f).apply { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
+            subtitle = label("", 11f).apply { alpha = 0.6f }
+            names.addView(title)
+            names.addView(subtitle)
+            addView(names, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(barButton("Laptop", 13f) { newTab(Target.LAPTOP) }.apply {
+                background = rounded(CHIP)
+                setPadding(dp(12), 0, dp(12), 0)
+                minHeight = dp(32)
+            })
+            count = label("1", 13f).apply {
+                gravity = Gravity.CENTER
+                background = rounded(CHIP, 7).apply { setStroke(dp(2), Color.WHITE) }
+            }
+            addView(FrameLayout(context).apply {
+                addView(count, FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER))
+                setOnClickListener { showOverview() }
+                contentDescription = "Tabs"
+            }, LinearLayout.LayoutParams(dp(48), dp(44)))
+            addView(barButton("⋮", 20f) { startActivity(Intent(context, SettingsActivity::class.java)) })
+        })
+        terminal = TerminalView(context, null).apply {
+            setTerminalViewClient(this@MainActivity)
+            setTextSize(textSize)
+            setTypeface(Typeface.MONOSPACE)
+            setBackgroundColor(AUBERGINE)
+            isFocusable = true
+            isFocusableInTouchMode = true
+            keepScreenOn = false
+        }
+        addView(terminal, LinearLayout.LayoutParams(-1, 0, 1f))
+        keyRows = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(BAR)
+        }
+        addView(keyRows)
+    }
+
+    // ---- tabs and sessions ----
+
+    private fun titleOf(tab: Tab) =
+        tab.name.ifBlank { Store.sessions[tab.id]?.title?.takeIf { it.isNotBlank() } ?: "Shell ${tab.id}" }
+
+    private fun showTitle() {
+        val tab = tab ?: return
+        title.text = titleOf(tab)
+        subtitle.text = tab.target.label
+        count.text = tabs.size.toString()
+    }
+
+    private fun newTab(target: Target) {
+        if (Store.server(this, target) == null) {
+            AlertDialog.Builder(this).setMessage("Fill in the laptop's address and user in Settings first.")
+                .setPositiveButton("Settings") { _, _ -> startActivity(Intent(this, SettingsActivity::class.java)) }
+                .setNegativeButton("Cancel", null).show()
+            return
+        }
+        val id = Store.prefs(this).getInt("lastId", 0) + 1
+        Store.prefs(this).edit().putInt("lastId", id).apply()
+        tabs = tabs + Tab(id, target)
+        Store.saveTabs(this, tabs)
+        hideOverview()
+        select(id)
+    }
+
+    private fun createSession(tab: Tab): TerminalSession? {
+        val server = Store.server(this, tab.target) ?: return null
+        val app = applicationContext
+        val transport = SshTransport(server, { Store.identity(app) }, Store.hosts(app), Tabs.startCommand(tab))
+        return TerminalSession(transport, 3000, this)
+    }
+
+    private fun select(id: Int) {
+        current = id
+        Store.prefs(this).edit().putInt("current", id).apply()
+        val tab = tab ?: return
+        val session = Store.sessions[id] ?: createSession(tab)?.also { Store.sessions[id] = it }
+        if (session != null) {
+            session.updateTerminalSessionClient(this)
+            terminal.attachSession(session)
+            terminal.onScreenUpdated()
+        }
+        showTitle()
+        terminal.requestFocus()
+    }
+
+    private fun reconnect() {
+        Store.sessions.remove(current)?.finishIfRunning()
+        select(current)
+    }
+
+    private fun rename() {
+        val tab = tab ?: return
+        val input = field(tab.name, "Tab name (empty: automatic)")
+        AlertDialog.Builder(this).setTitle("Rename tab").setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                tabs = tabs.map { if (it.id == tab.id) it.copy(name = input.text.toString().trim()) else it }
+                Store.saveTabs(this, tabs)
+                showTitle()
+            }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun askClose(tab: Tab, card: View?) {
+        AlertDialog.Builder(this).setMessage("Close “${titleOf(tab)}”? Whatever runs in it stops.")
+            .setPositiveButton("Close") { _, _ -> close(tab) }
+            .setNegativeButton("Cancel", null)
+            .setOnDismissListener { card?.animate()?.translationX(0f)?.alpha(1f)?.start() }
+            .show()
+    }
+
+    private fun close(tab: Tab) {
+        Store.sessions.remove(tab.id)?.finishIfRunning()
+        val server = Store.server(this, tab.target)
+        val app = applicationContext
+        if (server != null) thread {
+            try {
+                runOnce(server, Store.identity(app), Store.hosts(app), Tabs.killCommand(tab))
+            } catch (e: Exception) {
+                Log.w("Console", "could not end ${tab.session}", e)
+            }
+        }
+        tabs = tabs.filter { it.id != tab.id }
+        Store.saveTabs(this, tabs)
+        if (tabs.isEmpty()) {
+            newTab(Target.PHONE)
+        } else {
+            if (current == tab.id) select(tabs.last().id) else showTitle()
+            showCards()
+        }
+    }
+
+    // ---- tabs screen ----
+
+    private fun buildOverview() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setBackgroundColor(BAR)
+        isClickable = true
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        grid = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        addView(ScrollView(context).apply { addView(grid) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        addView(LinearLayout(context).apply {
+            for (target in Target.values()) {
+                addView(barButton("＋ ${target.label}", 15f) { newTab(target) }.apply {
+                    background = rounded(if (target == Target.PHONE) ORANGE else CHIP)
+                }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(4), dp(8), dp(4), 0) })
+            }
+        })
+    }
+
+    private fun showCards() {
+        grid.removeAllViews()
+        tabs.chunked(2).forEach { pair ->
+            val row = LinearLayout(this)
+            pair.forEach { row.addView(card(it), LinearLayout.LayoutParams(0, dp(220), 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }) }
+            if (pair.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { setMargins(dp(4), 0, dp(4), 0) })
+            grid.addView(row)
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun card(tab: Tab): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = rounded(CHIP).apply { if (tab.id == current) setStroke(dp(2), ORANGE) }
+            setPadding(dp(3), dp(3), dp(3), dp(3))
+        }
+        card.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), 0, 0, 0)
+            addView(label("${titleOf(tab)} · ${tab.target.label}", 12f).apply {
+                isSingleLine = true
+                ellipsize = TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(label("✕", 14f).apply {
+                gravity = Gravity.CENTER
+                contentDescription = "Close tab"
+                setOnClickListener { askClose(tab, null) }
+            }, LinearLayout.LayoutParams(dp(36), dp(32)))
+        })
+        val text = Store.sessions[tab.id]?.emulator?.screen?.transcriptText
+        card.addView(label(if (text == null) "Tap to connect" else Tabs.preview(text, 22), 7f).apply {
+            typeface = Typeface.MONOSPACE
+            setBackgroundColor(AUBERGINE)
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+            gravity = Gravity.BOTTOM
+            setHorizontallyScrolling(true)
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
+        card.setOnClickListener { select(tab.id); hideOverview() }
+        // Swipe a card sideways to close it.
+        val slop = ViewConfiguration.get(this).scaledTouchSlop
+        var startX = 0f
+        var swiping = false
+        card.setOnTouchListener { v, e ->
+            val dx = e.rawX - startX
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { startX = e.rawX; swiping = false; false }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!swiping && abs(dx) > slop) {
+                        swiping = true
+                        v.parent.requestDisallowInterceptTouchEvent(true)
+                        v.isPressed = false
+                    }
+                    if (swiping) {
+                        v.translationX = dx
+                        v.alpha = 1 - (abs(dx) / v.width).coerceAtMost(0.8f)
+                    }
+                    swiping
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (!swiping) return@setOnTouchListener false
+                    if (e.actionMasked == MotionEvent.ACTION_UP && abs(dx) > v.width / 2) {
+                        askClose(tab, v)
+                    } else {
+                        v.animate().translationX(0f).alpha(1f).start()
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+        return card
+    }
+
+    private fun showOverview() {
+        hideKeyboard()
+        showCards()
+        overview.animate().cancel()
+        overview.visibility = View.VISIBLE
+        overview.alpha = 0f
+        overview.scaleX = 1.08f
+        overview.scaleY = 1.08f
+        overview.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(200)
+            .setInterpolator(DecelerateInterpolator()).withEndAction(null).start()
+    }
+
+    private fun hideOverview() {
+        if (overview.visibility != View.VISIBLE) return
+        overview.animate().alpha(0f).scaleX(1.08f).scaleY(1.08f).setDuration(160)
+            .withEndAction { overview.visibility = View.GONE }.start()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (overview.visibility == View.VISIBLE) hideOverview() else moveTaskToBack(true)
+    }
+
+    // ---- extra keys ----
+
+    private fun showKeys() {
+        keyRows.removeAllViews()
+        val perRow = Store.keysPerRow(this)
+        Store.keys(this).chunked(perRow).forEach { keys ->
+            val row = LinearLayout(this)
+            for (i in 0 until perRow) {
+                val key = keys.getOrNull(i)
+                val armed = (key?.special == Special.CTRL && ctrl) || (key?.special == Special.ALT && alt)
+                val button = label(key?.label ?: "", 13f).apply {
+                    gravity = Gravity.CENTER
+                    isSingleLine = true
+                    if (key != null) {
+                        background = rounded(if (armed) ORANGE else CHIP, 7)
+                        setOnClickListener { press(key) }
+                    }
+                }
+                row.addView(button, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+            }
+            keyRows.addView(row)
+        }
+    }
+
+    private fun press(key: Key) {
+        val session = Store.sessions[current] ?: return
+        val special = key.special
+        if (special == Special.CTRL || special == Special.ALT) {
+            if (special == Special.CTRL) ctrl = !ctrl else alt = !alt
+            showKeys()
+            return
+        }
+        if (!session.isRunning) {
+            if (special == Special.ENTER) reconnect()
+            return
+        }
+        val code = when (special) {
+            Special.ESC -> KeyEvent.KEYCODE_ESCAPE
+            Special.TAB -> KeyEvent.KEYCODE_TAB
+            Special.LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
+            Special.RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
+            Special.UP -> KeyEvent.KEYCODE_DPAD_UP
+            Special.DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
+            Special.HOME -> KeyEvent.KEYCODE_MOVE_HOME
+            Special.END -> KeyEvent.KEYCODE_MOVE_END
+            Special.PGUP -> KeyEvent.KEYCODE_PAGE_UP
+            Special.PGDN -> KeyEvent.KEYCODE_PAGE_DOWN
+            Special.ENTER -> KeyEvent.KEYCODE_ENTER
+            else -> null
+        }
+        when {
+            code != null -> terminal.handleKeyCode(
+                code, (if (ctrl) KeyHandler.KEYMOD_CTRL else 0) or (if (alt) KeyHandler.KEYMOD_ALT else 0)
+            )
+            special == Special.CTRL_C -> type(session, "\u0003")
+            special == Special.PASTE -> onPasteTextFromClipboard(session)
+            else -> {
+                var text = key.text
+                // Ctrl then a custom letter key sends the control character.
+                if (ctrl && text.length == 1 && text[0].isLetter()) text = (text[0].code and 31).toChar().toString()
+                if (alt) text = "\u001b$text"
+                type(session, if (key.enter) "$text\r" else text)
+            }
+        }
+        releaseModifiers()
+    }
+
+    private fun type(session: TerminalSession, text: String) {
+        val bytes = text.toByteArray()
+        session.write(bytes, 0, bytes.size)
+    }
+
+    private fun releaseModifiers() {
+        if (!ctrl && !alt) return
+        ctrl = false
+        alt = false
+        showKeys()
+    }
+
+    // ---- keyboard ----
+
+    private fun keyboard() = getSystemService(InputMethodManager::class.java)
+    private fun hideKeyboard() = keyboard().hideSoftInputFromWindow(terminal.windowToken, 0)
+
+    // ---- TerminalViewClient ----
+
+    override fun onScale(scale: Float): Float {
+        if (scale in 0.9f..1.1f) return scale
+        textSize = (textSize + if (scale > 1) dp(1) else -dp(1)).coerceIn(dp(7), dp(28))
+        Store.prefs(this).edit().putInt("textSize", textSize).apply()
+        terminal.setTextSize(textSize)
+        return 1f
+    }
+
+    override fun onSingleTapUp(e: MotionEvent) {
+        terminal.requestFocus()
+        keyboard().showSoftInput(terminal, 0)
+    }
+
+    override fun shouldBackButtonBeMappedToEscape() = false
+    override fun shouldEnforceCharBasedInput() = true
+    override fun shouldUseCtrlSpaceWorkaround() = false
+    override fun isTerminalViewSelected() = true
+    override fun copyModeChanged(copyMode: Boolean) {}
+
+    override fun onKeyDown(keyCode: Int, e: KeyEvent, session: TerminalSession): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_ENTER && !session.isRunning) {
+            reconnect()
+            return true
+        }
+        return false
+    }
+
+    override fun onKeyUp(keyCode: Int, e: KeyEvent) = false
+    override fun onLongPress(event: MotionEvent) = false
+    override fun readControlKey() = ctrl
+    override fun readAltKey() = alt
+    override fun readShiftKey() = false
+    override fun readFnKey() = false
+
+    override fun onCodePoint(codePoint: Int, ctrlDown: Boolean, session: TerminalSession): Boolean {
+        if ((codePoint == 13 || codePoint == 10) && !session.isRunning) {
+            reconnect()
+            return true
+        }
+        // The view has already read the modifiers for this character.
+        terminal.post { releaseModifiers() }
+        return false
+    }
+
+    override fun onEmulatorSet() {}
+
+    // ---- TerminalSessionClient ----
+
+    override fun onTextChanged(changedSession: TerminalSession) {
+        if (changedSession === terminal.currentSession) terminal.onScreenUpdated()
+    }
+
+    override fun onTitleChanged(changedSession: TerminalSession) = showTitle()
+    override fun onSessionFinished(finishedSession: TerminalSession) {}
+
+    override fun onCopyTextToClipboard(session: TerminalSession, text: String) {
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("terminal", text))
+    }
+
+    override fun onPasteTextFromClipboard(session: TerminalSession) {
+        val clip = getSystemService(ClipboardManager::class.java).primaryClip ?: return
+        if (clip.itemCount > 0) session.emulator?.paste(clip.getItemAt(0).coerceToText(this).toString())
+    }
+
+    override fun onBell(session: TerminalSession) {}
+    override fun onColorsChanged(session: TerminalSession) = terminal.invalidate()
+    override fun onTerminalCursorStateChange(state: Boolean) {}
+    override fun getTerminalCursorStyle(): Int? = null
+
+    override fun logError(tag: String, message: String) { Log.e(tag, message) }
+    override fun logWarn(tag: String, message: String) { Log.w(tag, message) }
+    override fun logInfo(tag: String, message: String) { Log.i(tag, message) }
+    override fun logDebug(tag: String, message: String) {}
+    override fun logVerbose(tag: String, message: String) {}
+    override fun logStackTraceWithMessage(tag: String, message: String, e: Exception) { Log.e(tag, message, e) }
+    override fun logStackTrace(tag: String, e: Exception) { Log.e(tag, "", e) }
+}
