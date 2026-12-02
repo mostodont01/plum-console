@@ -21,8 +21,8 @@ object Tabs {
     /** Joins the tab's tmux session, or opens a plain shell where tmux is not installed. */
     fun startCommand(tab: Tab): String =
         "export LANG=\"\${LANG:-C.UTF-8}\"; if command -v tmux >/dev/null 2>&1; then " +
-            "exec tmux -u new-session -A -s ${tab.session} \; set-option status off \; set-option mouse on " +
-            "\; set-option set-titles on \; set-option set-titles-string '#{pane_current_command} · #{b:pane_current_path}'; " +
+            "exec tmux -u new-session -A -s ${tab.session} \\; set-option status off \\; set-option mouse on " +
+            "\\; set-option set-titles on \\; set-option set-titles-string '#{pane_current_command} · #{b:pane_current_path}'; " +
             "else exec \"\${SHELL:-sh}\" -l; fi"
 
     fun killCommand(tab: Tab): String = "tmux kill-session -t ${tab.session}"

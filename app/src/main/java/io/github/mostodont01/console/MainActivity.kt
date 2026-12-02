@@ -252,7 +252,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     private fun card(tab: Tab): View {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = rounded(CHIP).apply { if (tab.id == current) setStroke(dp(2), ORANGE) }
+            background = rounded(CHIP).apply { if (tab.id == this@MainActivity.current) setStroke(dp(2), ORANGE) }
             setPadding(dp(3), dp(3), dp(3), dp(3))
         }
         card.addView(LinearLayout(this).apply {
