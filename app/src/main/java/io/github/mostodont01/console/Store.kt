@@ -13,10 +13,19 @@ object Store {
     fun tabs(context: Context) = Tabs.load(prefs(context).getString("tabs", null))
     fun saveTabs(context: Context, tabs: List<Tab>) = prefs(context).edit().putString("tabs", Tabs.save(tabs)).apply()
 
-    fun keys(context: Context) = Keys.load(prefs(context).getString("keys", null))
+    fun keys(context: Context): List<Key> {
+        val prefs = prefs(context)
+        val saved = prefs.getString("keys", null)
+        if (saved != null && !prefs.getBoolean("tildeAdded", false)) {
+            saveKeys(context, Keys.withTilde(Keys.load(saved)))
+        }
+        prefs.edit().putBoolean("tildeAdded", true).apply()
+        return Keys.load(prefs.getString("keys", null))
+    }
+
     fun saveKeys(context: Context, keys: List<Key>) = prefs(context).edit().putString("keys", Keys.save(keys)).apply()
 
-    fun keysPerRow(context: Context) = prefs(context).getInt("perRow", 7)
+    fun keysPerRow(context: Context) = prefs(context).getInt("perRow", 8)
 
     /** null until the laptop is filled in. */
     fun server(context: Context, target: Target): Server? {

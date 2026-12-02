@@ -7,6 +7,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.os.Bundle
 import android.text.TextUtils
@@ -48,7 +49,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        TerminalColors.COLOR_SCHEME.mDefaultColors[TextStyle.COLOR_INDEX_BACKGROUND] = AUBERGINE
+        TerminalColors.COLOR_SCHEME.mDefaultColors[TextStyle.COLOR_INDEX_BACKGROUND] = BLACK
         textSize = Store.prefs(this).getInt("textSize", dp(13))
         main = buildMain()
         overview = buildOverview()
@@ -79,7 +80,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
 
     private fun buildMain() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setBackgroundColor(AUBERGINE)
+        setBackgroundColor(BLACK)
         addView(LinearLayout(context).apply {
             setBackgroundColor(BAR)
             gravity = Gravity.CENTER_VERTICAL
@@ -113,7 +114,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
             setTerminalViewClient(this@MainActivity)
             setTextSize(textSize)
             setTypeface(Typeface.MONOSPACE)
-            setBackgroundColor(AUBERGINE)
+            setBackgroundColor(BLACK)
             isFocusable = true
             isFocusableInTouchMode = true
             keepScreenOn = false
@@ -271,7 +272,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         val text = Store.sessions[tab.id]?.emulator?.screen?.transcriptText
         card.addView(label(if (text == null) "Tap to connect" else Tabs.preview(text, 22), 7f).apply {
             typeface = Typeface.MONOSPACE
-            setBackgroundColor(AUBERGINE)
+            setBackgroundColor(BLACK)
             setPadding(dp(5), dp(5), dp(5), dp(5))
             gravity = Gravity.BOTTOM
             setHorizontallyScrolling(true)
@@ -332,7 +333,42 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (overview.visibility == View.VISIBLE) hideOverview() else moveTaskToBack(true)
+        if (overview.visibility == View.VISIBLE) hideOverview() else goHome()
+    }
+
+    private fun goHome() {
+        hideKeyboard()
+        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    // Swiping right across the terminal goes home, the way back from swiping left on the home screen.
+    private var downX = 0f
+    private var downY = 0f
+    private var mayGoHome = false
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.rawX
+                downY = event.rawY
+                val area = Rect().also { terminal.getGlobalVisibleRect(it) }
+                mayGoHome = overview.visibility != View.VISIBLE && !terminal.isSelectingText &&
+                    area.contains(event.x.toInt(), event.y.toInt())
+            }
+            MotionEvent.ACTION_POINTER_DOWN -> mayGoHome = false
+            MotionEvent.ACTION_MOVE -> {
+                val dx = event.rawX - downX
+                if (mayGoHome && dx > dp(100) && dx > 2 * abs(event.rawY - downY)) {
+                    mayGoHome = false
+                    val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+                    super.dispatchTouchEvent(cancel)
+                    cancel.recycle()
+                    goHome()
+                    return true
+                }
+            }
+        }
+        return super.dispatchTouchEvent(event)
     }
 
     // ---- extra keys ----

@@ -15,7 +15,7 @@ object Keys {
     val DEFAULT: List<Key> = listOf(
         special(Special.ESC), special(Special.TAB), special(Special.CTRL), special(Special.LEFT),
         special(Special.DOWN), special(Special.UP), special(Special.RIGHT),
-        special(Special.ALT), special(Special.CTRL_C), text("/", "/"), text("-", "-"), text("|", "|"),
+        special(Special.ALT), special(Special.CTRL_C), text("~", "~"), text("/", "/"), text("-", "-"), text("|", "|"),
         text("claude", "claude", enter = true), special(Special.PASTE),
     )
 
@@ -39,8 +39,16 @@ object Keys {
         }
     }
 
-    fun <T> move(items: List<T>, from: Int, by: Int): List<T> {
-        val to = (from + by).coerceIn(0, items.size - 1)
+    fun withTilde(keys: List<Key>): List<Key> = if (keys.any { it.text == "~" }) keys else keys + text("~", "~")
+
+    /** The grid position under a point, for dropping a dragged key. */
+    fun slot(x: Float, y: Float, cellWidth: Float, cellHeight: Float, perRow: Int, count: Int): Int {
+        val column = (x / cellWidth).toInt().coerceIn(0, perRow - 1)
+        val row = (y / cellHeight).toInt().coerceAtLeast(0)
+        return (row * perRow + column).coerceIn(0, count - 1)
+    }
+
+    fun <T> move(items: List<T>, from: Int, to: Int): List<T> {
         return items.toMutableList().apply { add(to, removeAt(from)) }
     }
 }

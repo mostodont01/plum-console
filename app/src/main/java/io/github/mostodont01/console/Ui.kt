@@ -10,9 +10,9 @@ import android.widget.EditText
 import android.widget.TextView
 
 const val ORANGE = 0xFFE95420.toInt()
-const val AUBERGINE = 0xFF300A24.toInt()
-const val BAR = 0xFF1E1E1E.toInt()
-const val CHIP = 0xFF383838.toInt()
+const val BLACK = 0xFF000000.toInt()
+const val BAR = 0xFF121212.toInt()
+const val CHIP = 0xFF2A2A2A.toInt()
 
 private var font: Typeface? = null
 

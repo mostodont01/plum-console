@@ -7,7 +7,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
 import android.view.Gravity
-import android.view.View
 import android.widget.*
 import kotlin.concurrent.thread
 
@@ -34,6 +33,7 @@ class SettingsActivity : Activity() {
             val sizes = (4..9).toList()
             choose("Keys per row", sizes.map(Int::toString)) {
                 Store.prefs(this).edit().putInt("perRow", sizes[it]).apply()
+                showKeys()
             }
         })
         page.addView(button("Reset keys") {
@@ -93,26 +93,19 @@ class SettingsActivity : Activity() {
     private fun showKeys() {
         keyList.removeAllViews()
         val keys = Store.keys(this)
-        keys.forEachIndexed { i, key ->
-            val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-            val description = when {
-                key.special != null -> key.label
-                else -> "${key.label}   types “${key.text}”" + if (key.enter) " + Enter" else ""
-            }
-            row.addView(label(description, 15f).apply {
-                setPadding(0, dp(10), 0, dp(10))
-                if (key.special == null) setOnClickListener { edit(i) }
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-            fun icon(text: String, name: String, action: () -> Unit): View = label(text, 18f).apply {
-                gravity = Gravity.CENTER
-                contentDescription = name
-                setOnClickListener { action() }
-                layoutParams = LinearLayout.LayoutParams(dp(44), dp(44))
-            }
-            row.addView(icon("↑", "Move earlier") { change(Keys.move(keys, i, -1)) })
-            row.addView(icon("↓", "Move later") { change(Keys.move(keys, i, 1)) })
-            row.addView(icon("✕", "Remove") { change(keys.filterIndexed { j, _ -> j != i }) })
-            keyList.addView(row)
+        keyList.addView(KeyBoardView(this, keys, Store.keysPerRow(this), ::keyMenu) { Store.saveKeys(this, it) })
+        keyList.addView(label("Drag a key to move it. Tap it to change or remove it.", 12f).apply {
+            alpha = 0.6f
+            setPadding(0, dp(6), 0, 0)
+        })
+    }
+
+    private fun keyMenu(index: Int) {
+        val keys = Store.keys(this)
+        val key = keys.getOrNull(index) ?: return
+        val options = if (key.special == null) listOf("Edit", "Remove") else listOf("Remove")
+        choose(key.label, options) {
+            if (options[it] == "Edit") edit(index) else change(keys.filterIndexed { j, _ -> j != index })
         }
     }
 

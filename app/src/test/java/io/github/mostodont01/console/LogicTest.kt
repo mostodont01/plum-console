@@ -14,10 +14,17 @@ class LogicTest {
         assertEquals(listOf(Keys.special(Special.ESC)), Keys.load("S\tESC\nS\tNOPE\njunk"))
     }
 
-    @Test fun keysMoveAndStayInRange() {
-        assertEquals(listOf(2, 1, 3), Keys.move(listOf(1, 2, 3), 1, -1))
-        assertEquals(listOf(1, 2, 3), Keys.move(listOf(1, 2, 3), 0, -1))
-        assertEquals(listOf(1, 2, 3), Keys.move(listOf(1, 2, 3), 2, 1))
+    @Test fun aDraggedKeyMovesToTheSlotUnderIt() {
+        assertEquals(listOf(2, 3, 1), Keys.move(listOf(1, 2, 3), 0, 2))
+        assertEquals(listOf(3, 1, 2), Keys.move(listOf(1, 2, 3), 2, 0))
+        assertEquals(9, Keys.slot(15f, 55f, 10f, 40f, 8, 15))
+        assertEquals(0, Keys.slot(-5f, -5f, 10f, 40f, 8, 15))
+        assertEquals(14, Keys.slot(999f, 999f, 10f, 40f, 8, 15))
+    }
+
+    @Test fun tildeIsAddedOnlyWhenMissing() {
+        assertEquals(Keys.DEFAULT, Keys.withTilde(Keys.DEFAULT))
+        assertEquals(listOf(Keys.text("~", "~")), Keys.withTilde(emptyList()))
     }
 
     @Test fun tabsSurviveSaving() {

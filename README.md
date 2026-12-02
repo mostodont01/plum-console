@@ -7,7 +7,8 @@ and a key row you set up in Settings.
   survives closing the app. Without tmux it is a plain shell.
 - Top bar: tap the name to rename; **Laptop** opens a laptop tab; the square shows all tabs; ⋮ is Settings.
 - Tabs screen: tap a card to switch, swipe it sideways or tap ✕ to close it.
-- Pinch to change the text size.
+- Pinch to change the text size. Swipe right (or back) to go to the home screen.
+- Settings shows the key row as it looks: drag keys to move them, tap one to edit or remove it.
 
 ## Setup
 1. Install [Termux](https://termux.dev), then in Console: ⋮ → *Copy setup command for the phone*, run it in Termux.
