@@ -11,7 +11,7 @@ android {
         minSdk = 30
         targetSdk = 34
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
-        versionName = "0.1.$versionCode"
+        versionName = "1.0.0"
     }
     val keystore = System.getenv("KEYSTORE_FILE")
     signingConfigs {

@@ -24,4 +24,10 @@ jobs:
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           cp app/build/outputs/apk/release/app-release.apk plum-console.apk
-          gh release create "v0.1.$GITHUB_RUN_NUMBER" plum-console.apk --title "v0.1.$GITHUB_RUN_NUMBER" --notes "Test build"
+          # A new versionName makes a release; every other build is a pre-release for testing.
+          v=$(sed -n 's/.*versionName = "\(.*\)".*/\1/p' app/build.gradle.kts)
+          if gh release view "v$v" >/dev/null 2>&1; then
+            gh release create "build-$GITHUB_RUN_NUMBER" plum-console.apk --target "$GITHUB_SHA" --prerelease --notes "Test build after v$v"
+          else
+            gh release create "v$v" plum-console.apk --target "$GITHUB_SHA" --title "v$v" --notes-file RELEASE_NOTES.md
+          fi

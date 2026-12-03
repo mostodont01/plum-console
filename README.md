@@ -3,6 +3,8 @@
 An Android console in black and blue that works like a browser: a title bar, a tabs screen
 and a key row you set up in Settings.
 
+Get `plum-console.apk` from the latest [release](https://github.com/mostodont01/plum-console/releases/latest) (Android).
+
 - Every tab is a tmux session on the phone (through Termux's SSH server) or on a laptop (SSH), so it
   survives closing the app. Without tmux it is a plain shell.
 - Top bar: tap the name to rename; **Laptop** opens a laptop tab; ＋ a phone tab; the square shows all tabs; ⋮ is Settings.
