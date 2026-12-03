@@ -67,6 +67,9 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         // Starts off screen to the right; onStart slides it in.
         page.translationX = resources.displayMetrics.widthPixels.toFloat()
         setContentView(page)
+        // Otherwise Android moves a saved picture of us up the screen before we slide in from the side.
+        // (The card in the recent apps list is blank as a result.)
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         tabs = Store.tabs(this)
         current = Store.prefs(this).getInt("current", -1)
         if (tabs.isEmpty()) newTab(Target.PHONE) else select(tab?.id ?: tabs.first().id)
