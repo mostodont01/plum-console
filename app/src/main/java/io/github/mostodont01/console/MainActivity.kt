@@ -33,6 +33,7 @@ import kotlin.math.abs
 class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     private lateinit var page: FrameLayout
     private var stayPut = false
+    private var goingHome = false
     private lateinit var terminal: TerminalView
     private lateinit var title: TextView
     private lateinit var subtitle: TextView
@@ -71,7 +72,18 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     override fun onStart() {
         super.onStart()
         stayPut = false
-        if (page.translationX != 0f) slideTo(0f)
+        goingHome = false
+    }
+
+    /** The system's own opening animation is over, so ours isn't mixed with it. */
+    override fun onEnterAnimationComplete() {
+        super.onEnterAnimationComplete()
+        slideIn()
+    }
+
+    /** Safe to call any time: a see-through console left off screen would swallow every touch. */
+    private fun slideIn() {
+        if (!goingHome && page.translationX != 0f) slideTo(0f)
     }
 
     override fun onStop() {
@@ -87,6 +99,9 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
 
     override fun onResume() {
         super.onResume()
+        goingHome = false
+        // In case the system never reports the end of its animation.
+        page.postDelayed({ slideIn() }, 400)
         showKeys()
         val session = Store.sessions[current]
         // Android drops connections of apps in the background; tmux has kept the work.
@@ -366,6 +381,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     /** Slides out to the right, then hands over to the home screen. */
     private fun goHome() {
         hideKeyboard()
+        goingHome = true
         slideTo(page.width.toFloat()) {
             moveTaskToBack(true)
             @Suppress("DEPRECATION")
@@ -382,6 +398,10 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                if (page.translationX >= page.width && page.width > 0) {
+                    goingHome = false
+                    slideIn()
+                }
                 downX = event.rawX
                 downY = event.rawY
                 leaving = false

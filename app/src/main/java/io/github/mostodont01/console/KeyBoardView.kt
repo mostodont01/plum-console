@@ -81,12 +81,14 @@ class KeyBoardView(
                             v.elevation = 0f
                             v.background = context.rounded(CHIP, 7)
                             bin.visibility = View.INVISIBLE
-                            if (e.actionMasked == MotionEvent.ACTION_UP && overBin(v)) {
-                                moved(order.filterIndexed { i, _ -> i != buttons.indexOf(v) })
+                            val result = if (e.actionMasked == MotionEvent.ACTION_UP && overBin(v)) {
+                                order.filterIndexed { i, _ -> i != buttons.indexOf(v) }
                             } else {
                                 place(animate = true)
-                                moved(order)
+                                order
                             }
+                            // Later: the caller rebuilds this view, which must not happen mid-touch.
+                            post { moved(result) }
                         } else if (e.actionMasked == MotionEvent.ACTION_UP) {
                             tapped(buttons.indexOf(v))
                         }

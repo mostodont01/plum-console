@@ -3,6 +3,8 @@ package com.termux.terminal;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
+import android.os.SystemClock;
+import android.util.Log;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,6 +30,8 @@ public final class TerminalSession extends TerminalOutput {
     private final ExecutorService mControl = Executors.newSingleThreadExecutor();
     private volatile boolean mRunning = true;
     private Thread mWriter;
+    /** When the oldest not yet answered input was typed, for the echo timing log. */
+    private volatile long mTypedAt, mSentAt, mReceivedAt;
     private final Handler mHandler;
 
     public TerminalSession(Transport transport, Integer transcriptRows, TerminalSessionClient client) {
@@ -42,6 +46,12 @@ public final class TerminalSession extends TerminalOutput {
                 while ((read = mIncoming.read(buffer, false)) > 0) {
                     mEmulator.append(buffer, read);
                     mClient.onTextChanged(TerminalSession.this);
+                    if (mTypedAt != 0 && mReceivedAt != 0) {
+                        long now = SystemClock.uptimeMillis();
+                        Log.d("echo", "send " + (mSentAt - mTypedAt) + " ms, answer " + (mReceivedAt - mSentAt)
+                            + " ms, show " + (now - mReceivedAt) + " ms");
+                        mTypedAt = 0;
+                    }
                 }
                 if (msg.what == MSG_ENDED && mRunning) {
                     mRunning = false;
@@ -85,6 +95,7 @@ public final class TerminalSession extends TerminalOutput {
                     int read;
                     while ((read = in.read(buffer)) != -1) {
                         if (read == 0) continue;
+                        if (mTypedAt != 0 && mReceivedAt == 0) mReceivedAt = SystemClock.uptimeMillis();
                         if (!mIncoming.write(buffer, 0, read)) return;
                         mHandler.sendEmptyMessage(MSG_NEW_INPUT);
                     }
@@ -105,6 +116,7 @@ public final class TerminalSession extends TerminalOutput {
                     while (mRunning) {
                         out.write(mOutgoing.take());
                         out.flush();
+                        if (mSentAt == 0) mSentAt = SystemClock.uptimeMillis();
                     }
                 } catch (IOException | InterruptedException e) {
                     // The reader reports the end of the connection.
@@ -133,6 +145,11 @@ public final class TerminalSession extends TerminalOutput {
         if (!mRunning || count <= 0) return;
         byte[] copy = new byte[count];
         System.arraycopy(data, offset, copy, 0, count);
+        if (mTypedAt == 0) {
+            mSentAt = 0;
+            mReceivedAt = 0;
+            mTypedAt = SystemClock.uptimeMillis();
+        }
         mOutgoing.add(copy);
     }
 
