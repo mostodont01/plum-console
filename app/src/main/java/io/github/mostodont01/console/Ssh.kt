@@ -9,11 +9,27 @@ import com.jcraft.jsch.Session
 import com.jcraft.jsch.UserInfo
 import com.termux.terminal.Transport
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.util.Base64
 
-data class Server(val host: String, val port: Int, val user: String)
+/** [shortcut]: look for a direct route on the local network once connected. */
+data class Server(val host: String, val port: Int, val user: String, val shortcut: Boolean = false)
+
+private val PRIVATE = Regex("""(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)[0-9.]+""")
+
+/** The local-network IPv4 addresses in the output of `hostname -I`. */
+fun localAddresses(output: String): List<String> = output.split(Regex("\\s+")).filter(PRIVATE::matches)
+
+private fun answers(host: String, port: Int): Boolean = try {
+    Socket().use { it.connect(InetSocketAddress(host, port), 800) }
+    true
+} catch (e: IOException) {
+    false
+}
 
 class Identity(val privateKey: ByteArray, val publicKey: String) {
     companion object {
@@ -46,11 +62,13 @@ class PinnedHosts(private val read: (String) -> String?, private val write: (Str
     override fun getHostKey(host: String?, type: String?): Array<HostKey> = emptyArray()
 }
 
-private fun open(server: Server, identity: Identity, hosts: HostKeyRepository): Session {
+private fun open(server: Server, identity: Identity, hosts: HostKeyRepository, address: String = server.host): Session {
     val jsch = JSch()
     jsch.hostKeyRepository = hosts
     jsch.addIdentity("plum", identity.privateKey, null, null)
-    return jsch.getSession(server.user, server.host, server.port).apply {
+    return jsch.getSession(server.user, address, server.port).apply {
+        // The same machine whichever way we reach it, so a stranger at a local address is refused.
+        hostKeyAlias = server.host
         setConfig("StrictHostKeyChecking", "yes")
         setConfig("PreferredAuthentications", "publickey")
         serverAliveInterval = 15_000
@@ -58,18 +76,33 @@ private fun open(server: Server, identity: Identity, hosts: HostKeyRepository): 
     }
 }
 
+private fun capture(session: Session, command: String): String {
+    val channel = session.openChannel("exec") as ChannelExec
+    channel.setCommand(command)
+    val output = channel.inputStream
+    channel.connect(10_000)
+    return output.readBytes().toString(Charsets.UTF_8).also { channel.disconnect() }
+}
+
 /** Runs one command without a terminal, for closing a tab's tmux session. */
 fun runOnce(server: Server, identity: Identity, hosts: HostKeyRepository, command: String) {
     val session = open(server, identity, hosts)
     try {
-        val channel = session.openChannel("exec") as ChannelExec
-        channel.setCommand(command)
-        val output = channel.inputStream
-        channel.connect(10_000)
-        output.readBytes()
-        channel.disconnect()
+        capture(session, command)
     } finally {
         session.disconnect()
+    }
+}
+
+/** A Tailscale route can go through a far away relay even with both machines in one room. */
+private fun shortest(server: Server, identity: Identity, hosts: HostKeyRepository): Session {
+    val first = open(server, identity, hosts)
+    if (!server.shortcut) return first
+    return try {
+        val local = localAddresses(capture(first, "hostname -I")).find { answers(it, server.port) }
+        if (local == null) first else open(server, identity, hosts, local).also { first.disconnect() }
+    } catch (e: Exception) {
+        first
     }
 }
 
@@ -90,7 +123,7 @@ class SshTransport(
     private lateinit var outgoing: OutputStream
 
     override fun connect() {
-        val opened = open(server, identity(), hosts)
+        val opened = shortest(server, identity(), hosts)
         synchronized(this) {
             if (closed) {
                 opened.disconnect()

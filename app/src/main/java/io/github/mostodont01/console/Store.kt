@@ -38,7 +38,7 @@ object Store {
         if (target == Target.PHONE) return Server("127.0.0.1", 8022, "plum")
         val host = prefs(context).getString("laptopHost", "")!!
         val user = prefs(context).getString("laptopUser", "")!!
-        return if (host.isBlank() || user.isBlank()) null else Server(host, 22, user)
+        return if (host.isBlank() || user.isBlank()) null else Server(host, 22, user, shortcut = true)
     }
 
     fun hosts(context: Context): PinnedHosts {

@@ -51,4 +51,9 @@ class LogicTest {
         assertEquals(HostKeyRepository.OK, hosts.check("laptop", byteArrayOf(1)))
         assertEquals(HostKeyRepository.CHANGED, hosts.check("laptop", byteArrayOf(2)))
     }
+
+    @Test fun onlyLocalAddressesAreShortcuts() = assertEquals(
+        listOf("10.97.143.200", "192.168.1.5", "172.20.0.1"),
+        localAddresses("10.97.143.200 100.114.10.98 192.168.1.5 172.20.0.1 172.40.0.1 fd7a::1 \n"),
+    )
 }
