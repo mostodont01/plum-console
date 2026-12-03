@@ -30,6 +30,7 @@ public final class TerminalSession extends TerminalOutput {
     private final ExecutorService mControl = Executors.newSingleThreadExecutor();
     private volatile boolean mRunning = true;
     private Thread mWriter;
+    public final Predictor predictor = new Predictor();
     /** When the oldest not yet answered input was typed, for the echo timing log. */
     private volatile long mTypedAt, mSentAt, mReceivedAt;
     private final Handler mHandler;
@@ -45,6 +46,10 @@ public final class TerminalSession extends TerminalOutput {
                 int read;
                 while ((read = mIncoming.read(buffer, false)) > 0) {
                     mEmulator.append(buffer, read);
+                    predictor.update((column, row) -> {
+                        String cell = mEmulator.getScreen().getSelectedText(column, row, column, row);
+                        return cell.isEmpty() ? ' ' : cell.charAt(0);
+                    }, mEmulator.getCursorCol(), mEmulator.getCursorRow(), SystemClock.uptimeMillis());
                     mClient.onTextChanged(TerminalSession.this);
                     if (mTypedAt != 0 && mReceivedAt != 0) {
                         long now = SystemClock.uptimeMillis();
@@ -151,6 +156,16 @@ public final class TerminalSession extends TerminalOutput {
             mTypedAt = SystemClock.uptimeMillis();
         }
         mOutgoing.add(copy);
+        if (mEmulator != null) {
+            // Programs that hide the cursor draw their own, so there is nothing to guess from.
+            if (count == 1 && mEmulator.isCursorEnabled()) {
+                predictor.typed(copy[0] & 0xff, mEmulator.getCursorCol(), mEmulator.getCursorRow(),
+                    mEmulator.mColumns, SystemClock.uptimeMillis());
+                mClient.onTextChanged(this);
+            } else {
+                predictor.reset();
+            }
+        }
     }
 
     public void writeCodePoint(boolean prependEscape, int codePoint) {

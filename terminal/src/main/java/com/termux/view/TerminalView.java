@@ -984,6 +984,33 @@ public final class TerminalView extends View {
         }
     }
 
+    private final android.graphics.Paint mGuessPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+    /** Typed characters the far end has not echoed yet, underlined, with the cursor after them. */
+    private void drawGuesses(Canvas canvas) {
+        if (mTermSession == null) return;
+        java.util.List<com.termux.terminal.Predictor.Guess> guesses = mTermSession.predictor.visible();
+        if (guesses.isEmpty()) return;
+        mGuessPaint.setTypeface(mRenderer.mTypeface);
+        mGuessPaint.setTextSize(mRenderer.mTextSize);
+        float width = mRenderer.mFontWidth;
+        int height = mRenderer.mFontLineSpacing;
+        for (com.termux.terminal.Predictor.Guess g : guesses) {
+            float left = g.column * width;
+            float bottom = mRenderer.mFontLineSpacingAndAscent + (g.row + 1) * height;
+            mGuessPaint.setColor(0xFF000000);
+            canvas.drawRect(left, bottom - height, left + width, bottom, mGuessPaint);
+            mGuessPaint.setColor(0xFFFFFFFF);
+            canvas.drawText(String.valueOf(g.c), left, bottom - mRenderer.mFontLineSpacingAndAscent, mGuessPaint);
+            canvas.drawRect(left, bottom - 2, left + width, bottom, mGuessPaint);
+        }
+        com.termux.terminal.Predictor.Guess last = guesses.get(guesses.size() - 1);
+        float left = (last.column + 1) * width;
+        float bottom = mRenderer.mFontLineSpacingAndAscent + (last.row + 1) * height;
+        mGuessPaint.setColor(0x99FFFFFF);
+        canvas.drawRect(left, bottom - height, left + width, bottom, mGuessPaint);
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         if (mEmulator == null) {
@@ -996,6 +1023,7 @@ public final class TerminalView extends View {
             }
 
             mRenderer.render(mEmulator, canvas, mTopRow, sel[0], sel[1], sel[2], sel[3]);
+            if (mTopRow == 0) drawGuesses(canvas);
 
             // render the text selection handles
             renderTextSelection();

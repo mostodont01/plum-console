@@ -9,6 +9,9 @@ and a key row you set up in Settings.
 - Tabs screen: tap a card to switch, swipe it sideways or tap ✕ to close it.
 - A laptop tab connects by the name you give, then switches to a direct local-network address if there is one
   (a Tailscale relay can add hundreds of milliseconds).
+- On a slow connection, typed characters appear (underlined) before the other end echoes them; not at
+  password prompts or in programs that draw their own cursor.
+- `termux/setup-fetch.sh` adds a spinning logo to the phone's shell.
 - Pinch to change the text size. Swipe right (or back) to slide it away to the home screen.
 - Settings shows the key row as it looks: drag keys to move them, tap one to edit or remove it.
   Rows share the keys evenly and fill the width.
