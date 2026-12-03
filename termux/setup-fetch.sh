@@ -1,7 +1,8 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # Builds github.com/areofyl/fetch in Termux and shows its spinning Windows logo in new shells.
 set -e
-pkg install -y git clang make
+# fetch takes its logos from fastfetch; without it you get a penguin.
+pkg install -y git clang make fastfetch
 src="$HOME/.local/src/fetch"
 [ -d "$src" ] || git clone https://github.com/areofyl/fetch "$src"
 git -C "$src" checkout -q ddf360c

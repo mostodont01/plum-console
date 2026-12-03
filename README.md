@@ -12,6 +12,7 @@ and a key row you set up in Settings.
 - On a slow connection, typed characters appear (underlined) before the other end echoes them; not at
   password prompts or in programs that draw their own cursor.
 - `termux/setup-fetch.sh` adds a spinning logo to the phone's shell.
+- Hold an arrow, Tab, PgUp/PgDn or a single-character key to repeat it.
 - Pinch to change the text size. Swipe right (or back) to slide it away to the home screen.
 - Settings shows the key row as it looks: drag keys to move them, tap one to edit or remove it.
   Rows share the keys evenly and fill the width.

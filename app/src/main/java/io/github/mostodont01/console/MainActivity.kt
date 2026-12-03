@@ -439,16 +439,59 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
             val row = LinearLayout(this)
             repeat(size) {
                 val key = keys[next++]
-                val armed = (key.special == Special.CTRL && ctrl) || (key.special == Special.ALT && alt)
                 val button = label(key.label, 13f).apply {
                     gravity = Gravity.CENTER
                     isSingleLine = true
-                    background = rounded(if (armed) BLUE else CHIP, 7)
+                    tag = key
+                    paint(this)
                     setOnClickListener { press(key) }
+                    if (Keys.repeats(key)) holdToRepeat(this, key)
                 }
                 row.addView(button, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
             }
             keyRows.addView(row)
+        }
+    }
+
+    private fun paint(button: View) {
+        val key = button.tag as Key
+        val armed = (key.special == Special.CTRL && ctrl) || (key.special == Special.ALT && alt)
+        button.background = rounded(if (armed) BLUE else CHIP, 7)
+    }
+
+    /** Recolours in place: rebuilding the row would end a key being held. */
+    private fun paintKeys() {
+        for (i in 0 until keyRows.childCount) {
+            val row = keyRows.getChildAt(i) as LinearLayout
+            for (j in 0 until row.childCount) paint(row.getChildAt(j))
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun holdToRepeat(button: View, key: Key) {
+        var repeated = false
+        val again = object : Runnable {
+            override fun run() {
+                repeated = true
+                press(key)
+                button.postDelayed(this, 60)
+            }
+        }
+        button.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    repeated = false
+                    v.isPressed = true
+                    v.postDelayed(again, ViewConfiguration.getLongPressTimeout().toLong())
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    v.removeCallbacks(again)
+                    v.isPressed = false
+                    // A short tap is one press.
+                    if (!repeated && e.actionMasked == MotionEvent.ACTION_UP) v.performClick()
+                }
+            }
+            true
         }
     }
 
@@ -457,7 +500,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         val special = key.special
         if (special == Special.CTRL || special == Special.ALT) {
             if (special == Special.CTRL) ctrl = !ctrl else alt = !alt
-            showKeys()
+            paintKeys()
             return
         }
         if (!session.isRunning) {
@@ -504,7 +547,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         if (!ctrl && !alt) return
         ctrl = false
         alt = false
-        showKeys()
+        paintKeys()
     }
 
     // ---- keyboard ----

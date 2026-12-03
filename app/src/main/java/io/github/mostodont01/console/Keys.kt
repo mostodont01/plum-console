@@ -19,6 +19,13 @@ object Keys {
         text("claude", "claude", enter = true),
     )
 
+    /** Keys that keep going while held: moving around, and single characters. */
+    fun repeats(key: Key): Boolean = when (key.special) {
+        Special.LEFT, Special.RIGHT, Special.UP, Special.DOWN, Special.PGUP, Special.PGDN, Special.TAB -> true
+        null -> key.text.length == 1 && !key.enter
+        else -> false
+    }
+
     private fun clean(s: String) = s.replace('\t', ' ').replace('\n', ' ')
 
     fun save(keys: List<Key>): String = keys.joinToString("\n") {
