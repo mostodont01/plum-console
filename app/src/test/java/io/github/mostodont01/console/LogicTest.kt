@@ -42,6 +42,12 @@ class LogicTest {
         assertTrue(Tabs.startCommand(tabs[1]).contains("new-session -A -s plum-4 "))
     }
 
+    @Test fun closedTabsGiveTheirNumberBack() {
+        val open = listOf(Tab(17, Target.LAPTOP, number = 1), Tab(19, Target.PHONE, number = 3))
+        assertEquals(2, Tabs.freeNumber(open))
+        assertEquals(listOf(1, 2), Tabs.load("17\tLAPTOP\t\n19\tPHONE\tx").map { it.number })
+    }
+
     @Test fun previewKeepsTheLastLines() = assertEquals("b\nc", Tabs.preview("a\nb\nc\n\n  \n", 2))
 
     @Test fun aChangedHostKeyIsRefused() {

@@ -24,6 +24,7 @@ public final class TerminalSession extends TerminalOutput {
     private TerminalSessionClient mClient;
     private final Transport mTransport;
     private final Integer mTranscriptRows;
+    private final String mGreeting;
     private final ByteQueue mIncoming = new ByteQueue(4096);
     /** Unbounded, so a slow network never blocks the main thread. */
     private final LinkedBlockingQueue<byte[]> mOutgoing = new LinkedBlockingQueue<>();
@@ -35,7 +36,8 @@ public final class TerminalSession extends TerminalOutput {
     private volatile long mTypedAt, mSentAt, mReceivedAt;
     private final Handler mHandler;
 
-    public TerminalSession(Transport transport, Integer transcriptRows, TerminalSessionClient client) {
+    public TerminalSession(Transport transport, Integer transcriptRows, TerminalSessionClient client, String greeting) {
+        mGreeting = greeting;
         mTransport = transport;
         mTranscriptRows = transcriptRows;
         mClient = client;
@@ -80,6 +82,10 @@ public final class TerminalSession extends TerminalOutput {
         if (mEmulator == null) {
             mEmulator = new TerminalEmulator(this, columns, rows, cellWidthPixels, cellHeightPixels, mTranscriptRows, mClient);
             mTransport.resize(columns, rows, columns * cellWidthPixels, rows * cellHeightPixels);
+            // Something to look at while a slow network connects; the far end clears the screen.
+            byte[] hello = (mGreeting + "\r\n").getBytes(StandardCharsets.UTF_8);
+            mEmulator.append(hello, hello.length);
+            mClient.onTextChanged(this);
             start();
         } else {
             mEmulator.resize(columns, rows, cellWidthPixels, cellHeightPixels);

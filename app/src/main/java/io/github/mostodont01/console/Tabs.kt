@@ -2,20 +2,34 @@ package io.github.mostodont01.console
 
 enum class Target(val label: String) { PHONE("Phone"), LAPTOP("Laptop") }
 
-/** A tab is a tmux session on the phone or the laptop; [name] is empty until renamed. */
-data class Tab(val id: Int, val target: Target, val name: String = "") {
+/**
+ * A tab is a tmux session on the phone or the laptop; [name] is empty until renamed. [id] is never
+ * reused, so a new tab can't land in an old session; [number] is what you see, and is.
+ */
+data class Tab(val id: Int, val target: Target, val name: String = "", val number: Int = id) {
     val session get() = "plum-$id"
 }
 
 object Tabs {
-    fun save(tabs: List<Tab>): String =
-        tabs.joinToString("\n") { "${it.id}\t${it.target.name}\t${it.name.replace('\t', ' ').replace('\n', ' ')}" }
+    fun save(tabs: List<Tab>): String = tabs.joinToString("\n") {
+        "${it.id}\t${it.target.name}\t${it.name.replace('\t', ' ').replace('\n', ' ')}\t${it.number}"
+    }
 
-    fun load(saved: String?): List<Tab> = saved.orEmpty().split('\n').mapNotNull { line ->
-        val f = line.split('\t')
-        val id = f[0].toIntOrNull()
-        val target = Target.values().find { it.name == f.getOrNull(1) }
-        if (id == null || target == null) null else Tab(id, target, f.getOrElse(2) { "" })
+    /** The lowest number no open tab has. */
+    fun freeNumber(tabs: List<Tab>): Int = generateSequence(1) { it + 1 }.first { n -> tabs.none { it.number == n } }
+
+    fun load(saved: String?): List<Tab> {
+        val tabs = mutableListOf<Tab>()
+        saved.orEmpty().split('\n').forEach { line ->
+            val f = line.split('\t')
+            val id = f[0].toIntOrNull()
+            val target = Target.values().find { it.name == f.getOrNull(1) }
+            // Tabs saved before they had numbers are numbered again from 1.
+            if (id != null && target != null) {
+                tabs.add(Tab(id, target, f.getOrElse(2) { "" }, f.getOrNull(3)?.toIntOrNull() ?: freeNumber(tabs)))
+            }
+        }
+        return tabs
     }
 
     /** Joins the tab's tmux session, or opens a plain shell where tmux is not installed. */

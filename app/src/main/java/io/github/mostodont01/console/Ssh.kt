@@ -94,13 +94,25 @@ fun runOnce(server: Server, identity: Identity, hosts: HostKeyRepository, comman
     }
 }
 
+/** Local addresses that refused us, so later tabs don't spend time on them again. */
+private val refused = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
 /** A Tailscale route can go through a far away relay even with both machines in one room. */
 private fun shortest(server: Server, identity: Identity, hosts: HostKeyRepository): Session {
     val first = open(server, identity, hosts)
     if (!server.shortcut) return first
     return try {
-        val local = localAddresses(capture(first, "hostname -I")).find { answers(it, server.port) }
-        if (local == null) first else open(server, identity, hosts, local).also { first.disconnect() }
+        val local = localAddresses(capture(first, "hostname -I")).find { it !in refused && answers(it, server.port) }
+        if (local == null) {
+            first
+        } else {
+            try {
+                open(server, identity, hosts, local).also { first.disconnect() }
+            } catch (e: Exception) {
+                refused.add(local)
+                first
+            }
+        }
     } catch (e: Exception) {
         first
     }

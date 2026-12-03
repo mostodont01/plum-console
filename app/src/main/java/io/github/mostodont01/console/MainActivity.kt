@@ -194,7 +194,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     // ---- tabs and sessions ----
 
     private fun titleOf(tab: Tab) =
-        tab.name.ifBlank { Store.sessions[tab.id]?.title?.takeIf { it.isNotBlank() } ?: "Shell ${tab.id}" }
+        tab.name.ifBlank { Store.sessions[tab.id]?.title?.takeIf { it.isNotBlank() } ?: "Shell ${tab.number}" }
 
     private fun showTitle() {
         val tab = tab ?: return
@@ -212,7 +212,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         }
         val id = Store.prefs(this).getInt("lastId", 0) + 1
         Store.prefs(this).edit().putInt("lastId", id).apply()
-        tabs = tabs + Tab(id, target)
+        tabs = tabs + Tab(id, target, number = Tabs.freeNumber(tabs))
         Store.saveTabs(this, tabs)
         hideOverview()
         select(id)
@@ -224,7 +224,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         val transport = SshTransport(server, { Store.identity(app) }, Store.hosts(app), Tabs.startCommand(tab))
         // Started while we are on screen, as Android requires.
         KeepAlive.start(this)
-        return TerminalSession(transport, 3000, this)
+        return TerminalSession(transport, 3000, this, "Connecting to the ${tab.target.label.lowercase()}…")
     }
 
     private fun select(id: Int) {
