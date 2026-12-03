@@ -67,9 +67,6 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         // Starts off screen to the right; onStart slides it in.
         page.translationX = resources.displayMetrics.widthPixels.toFloat()
         setContentView(page)
-        // Otherwise Android moves a saved picture of us up the screen before we slide in from the side.
-        // (The card in the recent apps list is blank as a result.)
-        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         tabs = Store.tabs(this)
         current = Store.prefs(this).getInt("current", -1)
         if (tabs.isEmpty()) newTab(Target.PHONE) else select(tab?.id ?: tabs.first().id)
@@ -110,9 +107,19 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         if (!goingHome && page.translationX != 0f) slideTo(0f)
     }
 
+    private var userLeft = false
+
+    /** The home gesture or switching apps; not called when the screen just turns off. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        userLeft = true
+    }
+
     override fun onStop() {
         super.onStop()
         visible = false
+        if (userLeft && !stayPut) finishAndRemoveTask()
+        userLeft = false
         // Ready to slide in again next time; not after a visit to our own settings.
         if (!stayPut) {
             page.translationX = resources.displayMetrics.widthPixels.toFloat()
@@ -429,7 +436,9 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         hideKeyboard()
         goingHome = true
         slideTo(page.width.toFloat()) {
-            moveTaskToBack(true)
+            // Closed, not just hidden: reopening a hidden task makes Android flash a placeholder.
+            // The sessions live in Store, so nothing is lost.
+            finishAndRemoveTask()
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
         }
