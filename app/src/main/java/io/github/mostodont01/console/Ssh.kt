@@ -4,6 +4,7 @@ import com.jcraft.jsch.ChannelExec
 import com.jcraft.jsch.HostKey
 import com.jcraft.jsch.HostKeyRepository
 import com.jcraft.jsch.JSch
+import com.jcraft.jsch.JSchException
 import com.jcraft.jsch.KeyPair
 import com.jcraft.jsch.Session
 import com.jcraft.jsch.UserInfo
@@ -72,7 +73,7 @@ private fun open(server: Server, identity: Identity, hosts: HostKeyRepository, a
         setConfig("StrictHostKeyChecking", "yes")
         setConfig("PreferredAuthentications", "publickey")
         serverAliveInterval = 15_000
-        connect(10_000)
+        connect(20_000)
     }
 }
 
@@ -135,7 +136,14 @@ class SshTransport(
     private lateinit var outgoing: OutputStream
 
     override fun connect() {
-        val opened = shortest(server, identity(), hosts)
+        val key = identity()
+        // A mobile network can miss once; anything lasting fails the second time too.
+        val opened = try {
+            shortest(server, key, hosts)
+        } catch (e: JSchException) {
+            if (e.message?.contains("Auth") == true) throw e
+            shortest(server, key, hosts)
+        }
         synchronized(this) {
             if (closed) {
                 opened.disconnect()

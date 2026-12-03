@@ -111,12 +111,28 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         super.onStop()
         visible = false
         // Ready to slide in again next time; not after a visit to our own settings.
-        if (!stayPut) page.translationX = resources.displayMetrics.widthPixels.toFloat()
+        if (!stayPut) {
+            page.translationX = resources.displayMetrics.widthPixels.toFloat()
+            bars(Color.TRANSPARENT)
+        }
     }
 
     private fun slideTo(x: Float, then: () -> Unit = {}) {
+        if (x != 0f) bars(Color.TRANSPARENT)
         page.animate().translationX(x).setDuration(220).setInterpolator(DecelerateInterpolator())
-            .withEndAction(then).start()
+            .withEndAction {
+                if (x == 0f) bars(BAR)
+                then()
+            }.start()
+    }
+
+    /**
+     * Android moves our see-through window up from the bottom while opening it, so the system bars'
+     * backgrounds are only painted once we are in place; otherwise they cross the screen as a strip.
+     */
+    private fun bars(color: Int) {
+        window.statusBarColor = color
+        window.navigationBarColor = color
     }
 
     override fun onResume() {
@@ -441,6 +457,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
                 val dx = event.rawX - downX
                 if (mayLeave && !leaving && dx > dp(30) && dx > 2 * abs(event.rawY - downY)) {
                     leaving = true
+                    bars(Color.TRANSPARENT)
                     val cancel = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
                     super.dispatchTouchEvent(cancel)
                     cancel.recycle()
