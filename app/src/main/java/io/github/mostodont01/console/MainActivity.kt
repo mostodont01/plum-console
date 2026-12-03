@@ -158,6 +158,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
                 setPadding(dp(12), 0, dp(12), 0)
                 minHeight = dp(32)
             })
+            addView(barButton("＋", 20f) { newTab(Target.PHONE) }.apply { contentDescription = "New phone tab" })
             count = label("1", 13f).apply {
                 gravity = Gravity.CENTER
                 background = rounded(CHIP, 7).apply { setStroke(dp(2), Color.WHITE) }

@@ -5,7 +5,7 @@ and a key row you set up in Settings.
 
 - Every tab is a tmux session on the phone (through Termux's SSH server) or on a laptop (SSH), so it
   survives closing the app. Without tmux it is a plain shell.
-- Top bar: tap the name to rename; **Laptop** opens a laptop tab; the square shows all tabs; ⋮ is Settings.
+- Top bar: tap the name to rename; **Laptop** opens a laptop tab; ＋ a phone tab; the square shows all tabs; ⋮ is Settings.
 - Tabs screen: tap a card to switch, swipe it sideways or tap ✕ to close it.
 - A laptop tab connects by the name you give, then switches to a direct local-network address if there is one
   (a Tailscale relay can add hundreds of milliseconds).
