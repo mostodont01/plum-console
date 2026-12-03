@@ -1,5 +1,6 @@
 package io.github.mostodont01.console
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
@@ -9,6 +10,7 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Typeface
+import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
 import android.util.Log
@@ -33,6 +35,7 @@ import kotlin.math.abs
 class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     private lateinit var page: FrameLayout
     private var stayPut = false
+    private var visible = false
     private var goingHome = false
     private lateinit var terminal: TerminalView
     private lateinit var title: TextView
@@ -67,12 +70,30 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         tabs = Store.tabs(this)
         current = Store.prefs(this).getInt("current", -1)
         if (tabs.isEmpty()) newTab(Target.PHONE) else select(tab?.id ?: tabs.first().id)
+        openFrom(intent)
+        if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+    }
+
+    /** A tapped notification names its tab. */
+    private fun openFrom(intent: Intent) {
+        val id = intent.getIntExtra(EXTRA_TAB, -1)
+        if (tabs.any { it.id == id }) {
+            hideOverview()
+            select(id)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openFrom(intent)
     }
 
     override fun onStart() {
         super.onStart()
         stayPut = false
         goingHome = false
+        visible = true
+        clearBell(this, current)
     }
 
     /** The system's own opening animation is over, so ours isn't mixed with it. */
@@ -88,6 +109,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
 
     override fun onStop() {
         super.onStop()
+        visible = false
         // Ready to slide in again next time; not after a visit to our own settings.
         if (!stayPut) page.translationX = resources.displayMetrics.widthPixels.toFloat()
     }
@@ -200,6 +222,8 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         val server = Store.server(this, tab.target) ?: return null
         val app = applicationContext
         val transport = SshTransport(server, { Store.identity(app) }, Store.hosts(app), Tabs.startCommand(tab))
+        // Started while we are on screen, as Android requires.
+        KeepAlive.start(this)
         return TerminalSession(transport, 3000, this)
     }
 
@@ -213,6 +237,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
             terminal.attachSession(session)
             terminal.onScreenUpdated()
         }
+        clearBell(this, id)
         showTitle()
         terminal.requestFocus()
     }
@@ -254,6 +279,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
             }
         }
         tabs = tabs.filter { it.id != tab.id }
+        clearBell(this, tab.id)
         Store.saveTabs(this, tabs)
         if (tabs.isEmpty()) {
             newTab(Target.PHONE)
@@ -610,7 +636,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     }
 
     override fun onTitleChanged(changedSession: TerminalSession) = showTitle()
-    override fun onSessionFinished(finishedSession: TerminalSession) {}
+    override fun onSessionFinished(finishedSession: TerminalSession) = KeepAlive.stopIfIdle(this)
 
     override fun onCopyTextToClipboard(session: TerminalSession, text: String) {
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("terminal", text))
@@ -621,7 +647,12 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         if (clip.itemCount > 0) session.emulator?.paste(clip.getItemAt(0).coerceToText(this).toString())
     }
 
-    override fun onBell(session: TerminalSession) {}
+    override fun onBell(session: TerminalSession) {
+        val id = Store.sessions.entries.find { it.value === session }?.key ?: return
+        if (visible && id == current) return
+        val ringing = tabs.find { it.id == id } ?: return
+        notifyBell(this, id, "${titleOf(ringing)} · ${ringing.target.label}")
+    }
     override fun onColorsChanged(session: TerminalSession) = terminal.invalidate()
     override fun onTerminalCursorStateChange(state: Boolean) {}
     override fun getTerminalCursorStyle(): Int? = null

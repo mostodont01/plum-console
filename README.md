@@ -13,6 +13,9 @@ and a key row you set up in Settings.
   password prompts or in programs that draw their own cursor.
 - `termux/setup-fetch.sh` adds a spinning logo to the phone's shell.
 - Hold an arrow, Tab, PgUp/PgDn or a single-character key to repeat it.
+- When a tab rings the terminal bell out of sight, you get a notification. `laptop/setup-bell.sh` makes
+  the laptop's bash ring after long commands; in Claude Code choose terminal bell notifications in `/config`.
+  While tabs are connected, a quiet notification keeps them alive (with **Disconnect**).
 - Pinch to change the text size. Swipe right (or back) to slide it away to the home screen.
 - Settings shows the key row as it looks: drag keys to move them, tap one to edit or remove it.
   Rows share the keys evenly and fill the width.
