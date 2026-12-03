@@ -27,6 +27,15 @@ private class Echo(private val command: String) : Command {
         thread {
             output.write("$command ${env.env["COLUMNS"]}\n".toByteArray())
             output.flush()
+            if (command == "keys") {
+                // Echo byte by byte, like a terminal does while you type.
+                while (true) {
+                    val key = input.read()
+                    if (key == -1 || key == 'q'.code) break
+                    output.write(key)
+                    output.flush()
+                }
+            }
             val line = input.bufferedReader().readLine()
             output.write("got $line\n".toByteArray())
             output.flush()
@@ -63,5 +72,25 @@ class SshTest {
         assertEquals("got ping", reader.readLine())
         transport.close()
         assertEquals(1, saved.size)
+    }
+
+    @Test fun aTypedKeyComesBackQuickly() {
+        val transport = SshTransport(Server("127.0.0.1", server.port, "u"), { identity }, hosts, "keys")
+        transport.connect()
+        val input = transport.input()
+        val buffer = ByteArray(4096)
+        input.read(buffer) // the greeting
+        var slowest = 0L
+        repeat(10) {
+            Thread.sleep(150)
+            val reading = java.util.concurrent.CompletableFuture.supplyAsync { input.read(buffer) }
+            Thread.sleep(50) // the reader is already waiting, as in the app
+            val start = System.nanoTime()
+            transport.output().apply { write('a'.code); flush() }
+            reading.get()
+            slowest = maxOf(slowest, (System.nanoTime() - start) / 1_000_000)
+        }
+        transport.close()
+        org.junit.Assert.assertTrue("slowest echo took $slowest ms", slowest < 300)
     }
 }
