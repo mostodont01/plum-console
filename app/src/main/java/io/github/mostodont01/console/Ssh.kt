@@ -32,6 +32,16 @@ private fun answers(host: String, port: Int): Boolean = try {
     false
 }
 
+/** Waits up to [millis] for something to listen there. */
+fun waitForServer(host: String, port: Int, millis: Long): Boolean {
+    val end = System.nanoTime() + millis * 1_000_000
+    do {
+        if (answers(host, port)) return true
+        Thread.sleep(250)
+    } while (System.nanoTime() < end)
+    return false
+}
+
 class Identity(val privateKey: ByteArray, val publicKey: String) {
     companion object {
         fun generate(): Identity {

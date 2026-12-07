@@ -7,11 +7,13 @@ import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.TextUtils
 import android.util.Log
 import android.view.Gravity
@@ -32,6 +34,8 @@ import com.termux.view.TerminalViewClient
 import kotlin.concurrent.thread
 import kotlin.math.abs
 
+private const val RUN_COMMAND = "com.termux.permission.RUN_COMMAND"
+
 class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     private lateinit var page: FrameLayout
     private var stayPut = false
@@ -43,6 +47,8 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     private lateinit var count: TextView
     private lateinit var keyRows: LinearLayout
     private lateinit var sshdHint: LinearLayout
+    private var askedTermux = false
+    private var sshdAsked = 0L
     private lateinit var main: LinearLayout
     private lateinit var overview: LinearLayout
     private lateinit var grid: LinearLayout
@@ -148,6 +154,8 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
 
     override fun onResume() {
         super.onResume()
+        // A permission dialog counts as leaving, but we are still here.
+        userLeft = false
         goingHome = false
         // In case the system never reports the end of its animation.
         page.postDelayed({ slideIn() }, 400)
@@ -231,6 +239,48 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     private fun showSshdHint() {
         val failed = Store.transports[current]?.noSshd == true && Store.sessions[current]?.isRunning == false
         sshdHint.visibility = if (failed) View.VISIBLE else View.GONE
+        if (failed) startSshd()
+    }
+
+    /**
+     * Asks Termux to start sshd, then reconnects. Needs our permission to run commands there and
+     * allow-external-apps in Termux; without them the hint just stays.
+     */
+    private fun startSshd() {
+        if (!visible) return
+        if (checkSelfPermission(RUN_COMMAND) != PackageManager.PERMISSION_GRANTED) {
+            // Once, or a refusal would bring the question straight back. Granting it resumes us.
+            if (!askedTermux) requestPermissions(arrayOf(RUN_COMMAND), 2)
+            askedTermux = true
+            return
+        }
+        // Not again right away if it did not help.
+        val now = SystemClock.elapsedRealtime()
+        if (sshdAsked != 0L && now - sshdAsked < 30_000) return
+        sshdAsked = now
+        val server = Store.server(this, Target.PHONE)!!
+        try {
+            startForegroundService(Intent("com.termux.RUN_COMMAND")
+                .setClassName("com.termux", "com.termux.app.RunCommandService")
+                .putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/sshd")
+                .putExtra("com.termux.RUN_COMMAND_BACKGROUND", true))
+        } catch (e: Exception) {
+            Log.w("Console", "Termux would not start sshd", e)
+            return
+        }
+        thread {
+            if (waitForServer(server.host, server.port, 10_000)) runOnUiThread { reconnectWaiting() }
+        }
+    }
+
+    /** Every tab that found no sshd gets a fresh session. */
+    private fun reconnectWaiting() {
+        if (isDestroyed) return
+        val waiting = Store.transports.filter { (id, transport) ->
+            transport.noSshd && Store.sessions[id]?.isRunning == false
+        }.keys.toList()
+        waiting.forEach { Store.sessions.remove(it) }
+        if (current in waiting) select(current)
     }
 
     private fun openTermux() {

@@ -48,5 +48,10 @@ object Tabs {
     fun setupCommand(publicKey: String, target: Target): String =
         (if (target == Target.PHONE) "pkg install -y openssh tmux && " else "") +
             "mkdir -p ~/.ssh && chmod 700 ~/.ssh && echo '${publicKey.trim()}' >> ~/.ssh/authorized_keys && " +
-            "chmod 600 ~/.ssh/authorized_keys" + (if (target == Target.PHONE) " && sshd" else "")
+            "chmod 600 ~/.ssh/authorized_keys" + (if (target == Target.PHONE) " && $ALLOW_APPS && sshd" else "")
+
+    /** Lets Console ask Termux to start sshd; adds the line only once. */
+    private const val ALLOW_APPS = "mkdir -p ~/.termux && " +
+        "{ grep -qx allow-external-apps=true ~/.termux/termux.properties 2>/dev/null || " +
+        "printf '\\nallow-external-apps=true\\n' >> ~/.termux/termux.properties; }"
 }

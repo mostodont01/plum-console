@@ -76,6 +76,13 @@ class SshTest {
         assertTrue(transport.noSshd)
     }
 
+    @Test fun waitsForTheServerToAnswer() {
+        assertTrue(waitForServer("127.0.0.1", server.port, 1000))
+        val port = server.port
+        server.stop(true)
+        assertFalse(waitForServer("127.0.0.1", port, 300))
+    }
+
     @Test fun otherFailuresKeepTheirOwnMessage() {
         server.setPublickeyAuthenticator { _, _, _ -> false }
         val transport = SshTransport(Server("127.0.0.1", server.port, "u"), { identity }, hosts, "hello")
