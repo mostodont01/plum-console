@@ -44,6 +44,9 @@ class Identity(val privateKey: ByteArray, val publicKey: String) {
     }
 }
 
+/** Nothing listens on this phone: Termux was closed or the phone restarted. */
+const val NO_SSHD = "Termux isn't running sshd"
+
 /** Trusts a server's key the first time and refuses a different one afterwards. */
 class PinnedHosts(private val read: (String) -> String?, private val write: (String, String) -> Unit) : HostKeyRepository {
     override fun check(host: String, key: ByteArray): Int {
@@ -132,6 +135,9 @@ class SshTransport(
     private var width = 0
     private var height = 0
     private var closed = false
+    /** Set when connecting failed because there is no SSH server on this phone. */
+    @Volatile var noSshd = false
+        private set
     private lateinit var incoming: InputStream
     private lateinit var outgoing: OutputStream
 
@@ -139,10 +145,16 @@ class SshTransport(
         val key = identity()
         // A mobile network can miss once; anything lasting fails the second time too.
         val opened = try {
-            shortest(server, key, hosts)
+            try {
+                shortest(server, key, hosts)
+            } catch (e: JSchException) {
+                if (e.message?.contains("Auth") == true) throw e
+                shortest(server, key, hosts)
+            }
         } catch (e: JSchException) {
-            if (e.message?.contains("Auth") == true) throw e
-            shortest(server, key, hosts)
+            if (server.host != "127.0.0.1" || answers(server.host, server.port)) throw e
+            noSshd = true
+            throw IOException(NO_SSHD, e)
         }
         synchronized(this) {
             if (closed) {

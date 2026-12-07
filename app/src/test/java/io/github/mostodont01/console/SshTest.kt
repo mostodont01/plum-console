@@ -1,5 +1,6 @@
 package io.github.mostodont01.console
 
+import com.jcraft.jsch.JSchException
 import org.apache.sshd.server.Environment
 import org.apache.sshd.server.ExitCallback
 import org.apache.sshd.server.SshServer
@@ -8,8 +9,12 @@ import org.apache.sshd.server.command.Command
 import org.apache.sshd.server.keyprovider.SimpleGeneratorHostKeyProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import kotlin.concurrent.thread
@@ -61,6 +66,22 @@ class SshTest {
     }
 
     @After fun stop() = server.stop(true)
+
+    @Test fun saysSoWhenNothingListensOnThePhone() {
+        val port = server.port
+        server.stop(true)
+        val transport = SshTransport(Server("127.0.0.1", port, "u"), { identity }, hosts, "hello")
+        val error = assertThrows(IOException::class.java) { transport.connect() }
+        assertEquals(NO_SSHD, error.message)
+        assertTrue(transport.noSshd)
+    }
+
+    @Test fun otherFailuresKeepTheirOwnMessage() {
+        server.setPublickeyAuthenticator { _, _, _ -> false }
+        val transport = SshTransport(Server("127.0.0.1", server.port, "u"), { identity }, hosts, "hello")
+        assertThrows(JSchException::class.java) { transport.connect() }
+        assertFalse(transport.noSshd)
+    }
 
     @Test fun connectsWithAGeneratedKeyAndTalksBothWays() {
         val transport = SshTransport(Server("127.0.0.1", server.port, "u"), { identity }, hosts, "hello")

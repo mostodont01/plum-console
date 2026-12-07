@@ -7,6 +7,8 @@ import java.io.File
 /** Settings, saved tabs, the SSH key and the live sessions (which outlive the activity). */
 object Store {
     val sessions = mutableMapOf<Int, TerminalSession>()
+    /** The connection behind each tab's session, to ask why it failed. */
+    val transports = mutableMapOf<Int, SshTransport>()
 
     fun prefs(context: Context) = context.getSharedPreferences("console", Context.MODE_PRIVATE)
 

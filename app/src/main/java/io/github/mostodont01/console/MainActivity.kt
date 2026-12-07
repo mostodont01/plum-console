@@ -42,6 +42,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     private lateinit var subtitle: TextView
     private lateinit var count: TextView
     private lateinit var keyRows: LinearLayout
+    private lateinit var sshdHint: LinearLayout
     private lateinit var main: LinearLayout
     private lateinit var overview: LinearLayout
     private lateinit var grid: LinearLayout
@@ -206,11 +207,41 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
             keepScreenOn = false
         }
         addView(terminal, LinearLayout.LayoutParams(-1, 0, 1f))
+        sshdHint = buildSshdHint()
+        addView(sshdHint)
         keyRows = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(BAR)
         }
         addView(keyRows)
+    }
+
+    private fun buildSshdHint() = LinearLayout(this).apply {
+        setBackgroundColor(BAR)
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(14), dp(8), dp(8), dp(8))
+        visibility = View.GONE
+        addView(label("$NO_SSHD. Run “sshd” there, then come back.", 13f), LinearLayout.LayoutParams(0, -2, 1f))
+        addView(barButton("Open Termux", 13f) { openTermux() }.apply {
+            background = rounded(BLUE)
+            setPadding(dp(12), 0, dp(12), 0)
+        })
+    }
+
+    private fun showSshdHint() {
+        val failed = Store.transports[current]?.noSshd == true && Store.sessions[current]?.isRunning == false
+        sshdHint.visibility = if (failed) View.VISIBLE else View.GONE
+    }
+
+    private fun openTermux() {
+        val intent = packageManager.getLaunchIntentForPackage("com.termux")
+        if (intent == null) {
+            Toast.makeText(this, "Termux is not installed", Toast.LENGTH_LONG).show()
+            return
+        }
+        // Stay open: coming back reconnects the tab.
+        stayPut = true
+        startActivity(intent)
     }
 
     private fun openSettings() {
@@ -249,6 +280,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         val server = Store.server(this, tab.target) ?: return null
         val app = applicationContext
         val transport = SshTransport(server, { Store.identity(app) }, Store.hosts(app), Tabs.startCommand(tab))
+        Store.transports[tab.id] = transport
         // Started while we are on screen, as Android requires.
         KeepAlive.start(this)
         return TerminalSession(transport, 3000, this, "Connecting to the ${tab.target.label.lowercase()}…")
@@ -266,6 +298,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
         }
         clearBell(this, id)
         showTitle()
+        showSshdHint()
         terminal.requestFocus()
     }
 
@@ -296,6 +329,7 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
 
     private fun close(tab: Tab) {
         Store.sessions.remove(tab.id)?.finishIfRunning()
+        Store.transports.remove(tab.id)
         val server = Store.server(this, tab.target)
         val app = applicationContext
         if (server != null) thread {
@@ -666,7 +700,10 @@ class MainActivity : Activity(), TerminalViewClient, TerminalSessionClient {
     }
 
     override fun onTitleChanged(changedSession: TerminalSession) = showTitle()
-    override fun onSessionFinished(finishedSession: TerminalSession) = KeepAlive.stopIfIdle(this)
+    override fun onSessionFinished(finishedSession: TerminalSession) {
+        showSshdHint()
+        KeepAlive.stopIfIdle(this)
+    }
 
     override fun onCopyTextToClipboard(session: TerminalSession, text: String) {
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("terminal", text))

@@ -27,7 +27,8 @@ Get `plum-console.apk` from the latest [release](https://github.com/mostodont01/
 2. For the laptop: fill in its address and user, copy the laptop command and run it there.
 
 The app makes its own SSH key and pins each server's key the first time it connects.
-After a phone restart, run `sshd` in Termux (or use Termux:Boot).
+After a phone restart, run `sshd` in Termux (or use Termux:Boot). If a phone tab finds no `sshd`,
+it says so and offers an **Open Termux** button.
 
 The terminal itself is Termux's (Apache 2.0, see `terminal/NOTICE.md`). Font: Ubuntu, under the Ubuntu
 Font Licence. Not affiliated with Canonical. The rest is MIT. Built by GitHub Actions.
